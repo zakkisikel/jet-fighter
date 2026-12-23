@@ -713,16 +713,36 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 240px;
-    height: 240px;
+    width: 248px;
+    height: 248px;
     transform: translate(-50%, -50%);
     overflow: hidden;
-    opacity: 0.78;
+    opacity: 0.84;
+    border-radius: 50%;
+    -webkit-mask-image: radial-gradient(circle at center, #000 58%, rgba(0,0,0,0.45) 82%, transparent 100%);
+    mask-image: radial-gradient(circle at center, #000 58%, rgba(0,0,0,0.45) 82%, transparent 100%);
   }
   #horizon-pitch {
     position: absolute;
-    inset: 0;
+    left: 0; top: 0;
+    width: 100%; height: 100%;
+    overflow: visible;
     transform-origin: center center;
+    will-change: transform;
+  }
+  #horizon-bank-scale {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 236px;
+    height: 236px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0.65;
+  }
+  #horizon-bank-ptr {
+    transform-origin: 0px 0px;
+    will-change: transform;
   }
 
   /* Static center bore-sight reticle */
@@ -1193,7 +1213,8 @@
     #radar-wrap { width: 86px; height: 86px; }
     #hud-bottom { padding: 5px 10px; gap: 10px; bottom: 8px; }
     .gauge-col { min-width: 92px; }
-    #horizon-wrap { width: 180px; height: 180px; }
+    #horizon-wrap { width: 184px; height: 184px; }
+    #horizon-bank-scale { width: 176px; height: 176px; }
     #hud-speed { left: 10px; }
     #hud-alt { right: 10px; }
     .tape-box { padding: 5px 8px; min-width: 64px; }
@@ -1492,8 +1513,8 @@
             <div class="s-sub">Atur responsif kemudi keyboard &amp; kursor mouse (0.2x – 2.5x)</div>
           </div>
           <div class="slider-wrap">
-            <input id="ctrl-sens-slider" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
-            <span id="ctrl-sens-val" class="slider-val mono">1.00x</span>
+            <input id="ctrl-sens-slider" type="range" min="0.2" max="2.5" step="0.05" value="0.7" />
+            <span id="ctrl-sens-val" class="slider-val mono">0.70x</span>
           </div>
         </div>
 
@@ -1549,32 +1570,79 @@
     <div class="lock-dist mono">400m</div>
   </div>
 
-  <!-- Center Artificial Horizon -->
+  <!-- Center Artificial Horizon (Masked Pitch Ladder + Real-Time 3D Horizon Sync) -->
   <div id="horizon-wrap">
-    <svg id="horizon-pitch" viewBox="-120 -120 240 240" width="240" height="240">
-      <g stroke="#00f5c4" stroke-width="1.4" fill="none">
-        <!-- Main Horizon line -->
-        <line x1="-88" y1="0" x2="-24" y2="0" stroke-width="2"/>
-        <line x1="24" y1="0" x2="88" y2="0" stroke-width="2"/>
-        <line x1="-24" y1="0" x2="-24" y2="7" stroke-width="2"/>
-        <line x1="24" y1="0" x2="24" y2="7" stroke-width="2"/>
-        <!-- +10 / +20 / +30 -->
-        <path d="M-42,-28 L-16,-28 L-16,-22 M16,-22 L16,-28 L42,-28"/>
-        <text x="-58" y="-24" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">10</text>
-        <text x="45" y="-24" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">10</text>
-        <path d="M-38,-56 L-16,-56 L-16,-50 M16,-50 L16,-56 L38,-56"/>
-        <text x="-54" y="-52" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">20</text>
-        <text x="41" y="-52" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">20</text>
-        <!-- -10 / -20 dashed -->
-        <path d="M-42,28 L-16,28 L-16,22 M16,22 L16,28 L42,28" stroke-dasharray="4 3"/>
-        <text x="-61" y="31" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">-10</text>
-        <text x="45" y="31" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">-10</text>
-        <path d="M-38,56 L-16,56 L-16,50 M16,50 L16,56 L38,56" stroke-dasharray="4 3"/>
-        <text x="-57" y="59" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">-20</text>
-        <text x="41" y="59" fill="#00f5c4" font-size="8" font-family="monospace" stroke="none">-20</text>
+    <svg id="horizon-pitch" viewBox="-124 -124 248 248" width="248" height="248">
+      <g id="horizon-ladder-g" stroke="#00f5c4" stroke-width="1.4" fill="none" font-family="Consolas, monospace" font-size="8.5">
+        <!-- Main 0° Horizon Line (wide so it stays full-width during extreme bank) -->
+        <line x1="-220" y1="0" x2="-26" y2="0" stroke-width="2.2" stroke="#00ffd0"/>
+        <line x1="26" y1="0" x2="220" y2="0" stroke-width="2.2" stroke="#00ffd0"/>
+        <line x1="-26" y1="0" x2="-26" y2="7" stroke-width="2.2" stroke="#00ffd0"/>
+        <line x1="26" y1="0" x2="26" y2="7" stroke-width="2.2" stroke="#00ffd0"/>
+        <!-- Subtle sky/ground polarity guide -->
+        <line x1="-220" y1="2" x2="220" y2="2" stroke="rgba(0,245,196,0.14)" stroke-width="4"/>
+
+        <!-- +10° / +20° / +30° / +45° / +60° Climb rungs (solid, ticks down) -->
+        <path d="M-46,-30 L-18,-30 L-18,-23 M18,-23 L18,-30 L46,-30"/>
+        <text x="-64" y="-26" fill="#00f5c4" stroke="none">10</text>
+        <text x="50" y="-26" fill="#00f5c4" stroke="none">10</text>
+
+        <path d="M-44,-60 L-18,-60 L-18,-53 M18,-53 L18,-60 L44,-60"/>
+        <text x="-62" y="-56" fill="#00f5c4" stroke="none">20</text>
+        <text x="48" y="-56" fill="#00f5c4" stroke="none">20</text>
+
+        <path d="M-42,-90 L-18,-90 L-18,-83 M18,-83 L18,-90 L42,-90"/>
+        <text x="-60" y="-86" fill="#00f5c4" stroke="none">30</text>
+        <text x="46" y="-86" fill="#00f5c4" stroke="none">30</text>
+
+        <path d="M-40,-135 L-18,-135 L-18,-128 M18,-128 L18,-135 L40,-135"/>
+        <text x="-58" y="-131" fill="#00f5c4" stroke="none">45</text>
+        <text x="44" y="-131" fill="#00f5c4" stroke="none">45</text>
+
+        <path d="M-38,-180 L-18,-180 L-18,-173 M18,-173 L18,-180 L38,-180"/>
+        <text x="-56" y="-176" fill="#00f5c4" stroke="none">60</text>
+        <text x="42" y="-176" fill="#00f5c4" stroke="none">60</text>
+
+        <!-- -10° / -20° / -30° / -45° / -60° Dive rungs (dashed, ticks up) -->
+        <path d="M-46,30 L-18,30 L-18,23 M18,23 L18,30 L46,30" stroke-dasharray="4 3"/>
+        <text x="-68" y="33" fill="#00f5c4" stroke="none">-10</text>
+        <text x="50" y="33" fill="#00f5c4" stroke="none">-10</text>
+
+        <path d="M-44,60 L-18,60 L-18,53 M18,53 L18,60 L44,60" stroke-dasharray="4 3"/>
+        <text x="-66" y="63" fill="#00f5c4" stroke="none">-20</text>
+        <text x="48" y="63" fill="#00f5c4" stroke="none">-20</text>
+
+        <path d="M-42,90 L-18,90 L-18,83 M18,83 L18,90 L42,90" stroke-dasharray="4 3"/>
+        <text x="-64" y="93" fill="#00f5c4" stroke="none">-30</text>
+        <text x="46" y="93" fill="#00f5c4" stroke="none">-30</text>
+
+        <path d="M-40,135 L-18,135 L-18,128 M18,128 L18,135 L40,135" stroke-dasharray="4 3"/>
+        <text x="-62" y="138" fill="#00f5c4" stroke="none">-45</text>
+        <text x="44" y="138" fill="#00f5c4" stroke="none">-45</text>
+
+        <path d="M-38,180 L-18,180 L-18,173 M18,173 L18,180 L38,180" stroke-dasharray="4 3"/>
+        <text x="-60" y="183" fill="#00f5c4" stroke="none">-60</text>
+        <text x="42" y="183" fill="#00f5c4" stroke="none">-60</text>
       </g>
     </svg>
   </div>
+
+  <!-- Fixed Roll Bank Arc & Moving Pointer -->
+  <svg id="horizon-bank-scale" viewBox="-118 -118 236 236">
+    <g stroke="#00f5c4" stroke-width="1.3" fill="none">
+      <path d="M-76,-76 A107,107 0 0,1 76,-76" stroke="rgba(0,245,196,0.38)"/>
+      <line x1="0" y1="-107" x2="0" y2="-99" stroke-width="2"/>
+      <line x1="0" y1="-107" x2="0" y2="-101" transform="rotate(-15)"/>
+      <line x1="0" y1="-107" x2="0" y2="-101" transform="rotate(15)"/>
+      <line x1="0" y1="-107" x2="0" y2="-99" transform="rotate(-30)" stroke-width="1.7"/>
+      <line x1="0" y1="-107" x2="0" y2="-99" transform="rotate(30)" stroke-width="1.7"/>
+      <line x1="0" y1="-107" x2="0" y2="-100" transform="rotate(-45)"/>
+      <line x1="0" y1="-107" x2="0" y2="-100" transform="rotate(45)"/>
+    </g>
+    <g id="horizon-bank-ptr">
+      <polygon points="0,-96 -4.5,-89 4.5,-89" fill="#00f5c4"/>
+    </g>
+  </svg>
 
   <!-- Fixed bore-sight reticle -->
   <svg id="bore-reticle" viewBox="-20 -20 40 40">
@@ -1781,7 +1849,7 @@
 
   const defaultControls = {
     desktopMode: 'keyboard', // 'keyboard' | 'mouseAim'
-    sensitivity: 1.0,
+    sensitivity: 0.7,
     invertPitch: false,
     bindings: buildDefaultBindings()
   };
@@ -1816,7 +1884,7 @@
         controls: {
           ...defaultControls,
           ...(parsed.controls || {}),
-          sensitivity: THREE.MathUtils.clamp(Number((parsed.controls && parsed.controls.sensitivity) || 1.0), 0.2, 2.5),
+          sensitivity: THREE.MathUtils.clamp(Number((parsed.controls && parsed.controls.sensitivity !== undefined) ? parsed.controls.sensitivity : 0.7), 0.2, 2.5),
           invertPitch: Boolean(parsed.controls && parsed.controls.invertPitch),
           bindings: mergedBindings
         }
@@ -3471,6 +3539,7 @@
     gearProgress: 1, // 1 = down, 0 = retracted
     pitchRate: 0,
     rollRate: 0,
+    yawRate: 0,
     missiles: 4,
     missileReload: 0,
     fireCooldown: 0,
@@ -3522,6 +3591,7 @@
     player.gearProgress = 1;
     player.pitchRate = 0;
     player.rollRate = 0;
+    player.yawRate = 0;
     player.missiles = 4;
     player.missileReload = 0;
     player.damageFlash = 0;
@@ -3882,9 +3952,20 @@
   const radarCtx = radarCanvas.getContext('2d');
   let radarSweep = 0;
 
+  // Radial 10% deadzone + smooth exponential curve for mobile virtual joystick
+  function applyJoystickCurve(jx, jy, deadzone = 0.10, power = 1.9) {
+    const mag = Math.hypot(jx, jy);
+    if (mag <= deadzone) return { x: 0, y: 0 };
+    const norm = Math.min(1, (mag - deadzone) / (1 - deadzone));
+    const curved = Math.pow(norm, power);
+    const scale = curved / mag;
+    return { x: jx * scale, y: jy * scale };
+  }
+
   function stepPlayer(dt) {
     const ctrl = settings.controls;
-    const sens = THREE.MathUtils.clamp(Number(ctrl.sensitivity) || 1.0, 0.2, 2.5);
+    const sens = THREE.MathUtils.clamp(Number(ctrl.sensitivity) || 0.7, 0.2, 2.5);
+    const turnMult = 0.45 + sens * 0.65; // default 0.7x => 0.905 (smooth & controllable)
     const invPitch = ctrl.invertPitch ? -1 : 1;
     const isDesktopMouseAim = activeControlMode() === 'desktop' && ctrl.desktopMode === 'mouseAim';
 
@@ -3907,22 +3988,23 @@
       const mx = Math.abs(mouseAimX) > dead ? (mouseAimX - Math.sign(mouseAimX) * dead) / (1 - dead) : 0;
       const my = Math.abs(mouseAimY) > dead ? (mouseAimY - Math.sign(mouseAimY) * dead) / (1 - dead) : 0;
       // Moving mouse UP (negative my) pitches nose UP (+1) in Mouse Aim; Invert Pitch flips it
-      const mousePitch = -my * sens;
-      const mouseRoll  = -mx * sens * 1.15;
-      const mouseYaw   = -mx * sens * 0.45;
+      const mousePitch = -Math.sign(my) * Math.pow(Math.abs(my), 1.35);
+      const mouseRoll  = -Math.sign(mx) * Math.pow(Math.abs(mx), 1.35) * 1.15;
+      const mouseYaw   = -Math.sign(mx) * Math.pow(Math.abs(mx), 1.25) * 0.45;
       if (Math.abs(pitchIn) < 0.01) pitchIn = mousePitch;
       if (Math.abs(rollIn) < 0.01)  rollIn  = mouseRoll;
       if (Math.abs(yawIn) < 0.01)   yawIn   = mouseYaw;
     }
 
-    // Mobile virtual joystick input
-    if (Math.abs(touchState.joyY) > 0.08) pitchIn += touchState.joyY;
-    if (Math.abs(touchState.joyX) > 0.08) rollIn  -= touchState.joyX;
+    // Mobile virtual joystick input (10% radial deadzone + exponential curve)
+    const joy = applyJoystickCurve(touchState.joyX, touchState.joyY, 0.10, 1.9);
+    pitchIn += joy.y;
+    rollIn  -= joy.x;
 
-    // Apply Invert Pitch toggle & keyboard sensitivity scaling
-    pitchIn = THREE.MathUtils.clamp(pitchIn * invPitch * (isDesktopMouseAim ? 1.0 : Math.min(1.6, 0.55 + sens * 0.45)), -1, 1);
-    rollIn  = THREE.MathUtils.clamp(rollIn * (isDesktopMouseAim ? 1.0 : Math.min(1.6, 0.55 + sens * 0.45)), -1, 1);
-    yawIn   = THREE.MathUtils.clamp(yawIn * Math.min(1.6, 0.55 + sens * 0.45), -1, 1);
+    // Apply Invert Pitch & clamp normalized input [-1..1]
+    pitchIn = THREE.MathUtils.clamp(pitchIn * invPitch, -1, 1);
+    rollIn  = THREE.MathUtils.clamp(rollIn, -1, 1);
+    yawIn   = THREE.MathUtils.clamp(yawIn, -1, 1);
 
     // Throttle control from custom bindings or mobile touch
     if (isActionDown('throttleUp') || touchState.thrUp) {
@@ -3947,26 +4029,33 @@
     // Speed dynamics
     const targetSpeed = (player.grounded ? 0 : 34) + player.throttle * (MAX_BASE_SPEED - (player.grounded ? 0 : 34)) + (player.boosting ? BOOST_BONUS_SPEED : 0);
     const accelRate = player.boosting ? 2.4 : (player.grounded ? 0.9 : 1.15);
-    player.speed = THREE.MathUtils.lerp(player.speed, targetSpeed, Math.min(1, dt * accelRate));
+    player.speed = THREE.MathUtils.lerp(player.speed, targetSpeed, 1 - Math.exp(-accelRate * dt));
 
-    // Smooth angular response scaled subtly by sensitivity
-    const maxPitch = (player.grounded ? 0.72 : 1.72);
-    const maxRoll  = (player.grounded ? 0.0  : 2.45);
-    player.pitchRate = THREE.MathUtils.lerp(player.pitchRate, pitchIn * maxPitch, Math.min(1, dt * 6.5));
-    player.rollRate  = THREE.MathUtils.lerp(player.rollRate,  rollIn * maxRoll,  Math.min(1, dt * 7.5));
+    // Smooth angular response connected directly to Sensitivity slider (frame-rate independent damping)
+    const maxPitch = (player.grounded ? 0.72 : 1.55) * turnMult;
+    const maxRoll  = (player.grounded ? 0.0  : 2.15) * turnMult;
+    const maxYaw   = (player.grounded ? 0.85 : 0.95) * turnMult;
+
+    const pitchDamp = 1 - Math.exp(-(Math.abs(pitchIn) > 0.01 ? 5.8 : 4.2) * dt);
+    const rollDamp  = 1 - Math.exp(-(Math.abs(rollIn)  > 0.01 ? 6.4 : 4.6) * dt);
+    const yawDamp   = 1 - Math.exp(-(Math.abs(yawIn)   > 0.01 ? 5.6 : 4.0) * dt);
+    player.pitchRate = THREE.MathUtils.lerp(player.pitchRate, pitchIn * maxPitch, pitchDamp);
+    player.rollRate  = THREE.MathUtils.lerp(player.rollRate,  rollIn  * maxRoll,  rollDamp);
+    player.yawRate   = THREE.MathUtils.lerp(player.yawRate,   yawIn   * maxYaw,   yawDamp);
 
     if (player.grounded) {
       // Runway taxi & takeoff mechanics
       const onRunway = Math.abs(player.pos.x) < RUNWAY_W * 0.6 && Math.abs(player.pos.z) < RUNWAY_LEN * 0.56;
 
-      // Gentle steering while rolling on runway (Roll or Yaw keys)
+      // Smooth damped steering while rolling on runway (Roll or Yaw keys)
       if (player.speed > 5) {
-        _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (rollIn * 0.6 + yawIn * 0.85) * dt * 0.52);
+        const steer = player.rollRate * 0.28 + player.yawRate * 0.55;
+        _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), steer * dt);
         player.quat.premultiply(_q1);
       }
       // Pull nose up only above takeoff speed!
-      if (player.speed >= TAKEOFF_SPEED && pitchIn > 0.15) {
-        _q1.setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitchIn * dt * 0.95);
+      if (player.speed >= TAKEOFF_SPEED && player.pitchRate > 0.06) {
+        _q1.setFromAxisAngle(new THREE.Vector3(1, 0, 0), player.pitchRate * dt);
         player.quat.multiply(_q1);
       }
       const fwdNow = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quat);
@@ -3991,24 +4080,24 @@
       player.quat.multiply(_q1);
       _q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), player.rollRate * dt);
       player.quat.multiply(_q1);
-      // Direct rudder yaw (Q/E or custom keybinding)
-      if (Math.abs(yawIn) > 0.01) {
-        _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawIn * dt * 0.95);
+      // Direct damped rudder yaw (Q/E or custom keybinding)
+      if (Math.abs(player.yawRate) > 0.001) {
+        _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), player.yawRate * dt);
         player.quat.multiply(_q1);
       }
 
-      // Bank-to-turn coordinated yaw so banking naturally carves crisp turns!
-      _e1.setFromQuaternion(player.quat, 'YXZ');
-      const bankFactor = Math.sin(_e1.z);
-      _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bankFactor * dt * 1.15);
+      // Auto-banking coordinated yaw from quaternion localUp (gimbal-lock free!)
+      _q2.copy(player.quat).invert();
+      const localUp = _v1.set(0, 1, 0).applyQuaternion(_q2);
+      const bankSin = THREE.MathUtils.clamp(localUp.x, -1, 1);
+      const autoBankRate = 1.05 * (0.65 + turnMult * 0.35);
+      _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), bankSin * dt * autoBankRate);
       player.quat.premultiply(_q1);
 
-      // Subtle roll auto-level when no roll input
-      if (Math.abs(rollIn) < 0.05) {
-        const upright = new THREE.Vector3(0, 1, 0);
-        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(player.quat);
-        const tilt = right.dot(upright);
-        _q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt * dt * 0.65);
+      // Gentle roll auto-level when no roll input
+      if (Math.abs(rollIn) < 0.05 && Math.abs(player.rollRate) < 0.25) {
+        const tilt = localUp.x;
+        _q1.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -tilt * dt * 0.58);
         player.quat.multiply(_q1);
       }
 
@@ -4539,11 +4628,16 @@
 
     elPips.forEach((pip, idx) => pip.classList.toggle('empty', idx >= player.missiles));
 
-    // Artificial Horizon & Compass
-    _e1.setFromQuaternion(player.quat, 'YXZ');
-    const pitchDeg = THREE.MathUtils.radToDeg(_e1.x);
-    const rollDeg  = THREE.MathUtils.radToDeg(_e1.z);
-    const yawDeg   = (Math.round(THREE.MathUtils.radToDeg(-_e1.y)) % 360 + 360) % 360;
+    // Artificial Horizon (EXACT quaternion 3D horizon sync — zero gimbal lock!)
+    const elBankPtr = document.getElementById('horizon-bank-ptr');
+    _q2.copy(camera.quaternion).invert();
+    const camLocalUp = _v1.set(0, 1, 0).applyQuaternion(_q2);
+    const bankDeg = THREE.MathUtils.radToDeg(Math.atan2(camLocalUp.x, camLocalUp.y));
+
+    const camFwd = _v2.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const camPitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(camFwd.y, -1, 1)));
+    const yawRad = Math.atan2(camFwd.x, -camFwd.z);
+    const yawDeg = (Math.round(THREE.MathUtils.radToDeg(yawRad)) % 360 + 360) % 360;
 
     elHeading.textContent = `HDG ${String(yawDeg).padStart(3, '0')}°`;
     const dirs = ['N','NE','E','SE','S','SW','W','NW'];
@@ -4552,7 +4646,12 @@
     const next = dirs[(idx8 + 1) % 8];
     elCompass.textContent = `${prev} · · · ${dirs[idx8]} · · · ${next}`;
 
-    elHorizon.style.transform = `rotate(${-rollDeg}deg) translateY(${THREE.MathUtils.clamp(pitchDeg * 2.8, -75, 75)}px)`;
+    // Rotate horizon parallel to rendered 3D horizon & shift ladder by pitch (3px/deg)
+    const pitchPx = THREE.MathUtils.clamp(camPitchDeg * 3.0, -195, 195);
+    elHorizon.style.transform = `rotate(${bankDeg.toFixed(2)}deg) translateY(${pitchPx.toFixed(2)}px)`;
+    if (elBankPtr) {
+      elBankPtr.setAttribute('transform', `rotate(${THREE.MathUtils.clamp(bankDeg, -55, 55).toFixed(2)})`);
+    }
 
     // Screen-space VFX overlays
     player.damageFlash = Math.max(0, player.damageFlash - dt * 2.6);
@@ -4640,7 +4739,7 @@
       elLockBox.style.display = 'none';
     }
 
-    drawRadar(dt, -_e1.y);
+    drawRadar(dt, yawRad);
   }
 
   function drawRadar(dt, playerYaw) {
